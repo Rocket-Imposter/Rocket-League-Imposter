@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Imposter Revealer Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .role-card {
+            perspective: 1000px;
+            transform-style: preserve-3d;
+            transition: all 0.5s ease;
+        }
+        .role-card.flipped {
+            transform: rotateY(180deg);
+        }
+        .role-card-front, .role-card-back {
+            backface-visibility: hidden;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border-radius: 0.75rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 1.5rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        .role-card-back {
+            transform: rotateY(180deg);
+        }
+        .imposter {
+            background: linear-gradient(135deg, #f87171, #ef4444);
+        }
+        .regular {
+            background: linear-gradient(135deg, #60a5fa, #3b82f6);
+        }
+        .player-list {
+            scrollbar-width: thin;
+            scrollbar-color: #60a5fa #e5e7eb;
+        }
+        .player-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        .player-list::-webkit-scrollbar-track {
+            background: #e5e7eb;
+            border-radius: 3px;
+        }
+        .player-list::-webkit-scrollbar-thumb {
+            background-color: #60a5fa;
+            border-radius: 3px;
+        }
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.5;
+            }
+        }
+        .animate-pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col">
+    <div class="container mx-auto px-4 py-8 flex-grow">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">Imposter Revealer</h1>
+            <p class="text-gray-600">Join with up to 10 players. One will secretly be the imposter!</p>
+        </header>
+
+        <!-- Main Game Area -->
+        <div class="max-w-4xl mx-auto">
+            <!-- Lobby Section -->
+            <div id="lobby" class="bg-white rounded-xl shadow-md p-6 mb-6 transition-all duration-300">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4">Game Lobby</h2>
+                
+                <div class="flex flex-col md:flex-row gap-6">
+                    <!-- Player Input Section -->
+                    <div class="flex-1">
+                        <div class="mb-4">
+                            <label for="playerName" class="block text-sm font-medium text-gray-700 mb-1">Your Name</label>
+                            <div class="flex">
+                                <input type="text" id="playerName" placeholder="Enter your name" 
+                                    class="flex-1 px-4 py-2 border border-gray-300 rounded-l-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                <button id="joinBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-r-lg transition">
+                                    Join
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-4">
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="text-sm font-medium text-gray-700">Players Joined: <span id="playerCount">0</span>/10</span>
+                                <button id="startGameBtn" class="hidden bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition">
+                                    Start Game
+                                </button>
+                            </div>
+                            <div class="player-list h-40 overflow-y-auto border border-gray-200 rounded-lg p-2 bg-gray-50">
+                                <ul id="playerList" class="divide-y divide-gray-200">
+                                    <!-- Players will be added here -->
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Game Instructions -->
+                    <div class="flex-1 bg-blue-50 rounded-lg p-4">
+                        <h3 class="font-medium text-blue-800 mb-2">How to Play:</h3>
+                        <ol class="list-decimal list-inside text-sm text-gray-700 space-y-1">
+                            <li>Enter your name and join the lobby</li>
+                            <li>Wait for all players to join (max 10)</li>
+                            <li>Host clicks "Start Game" when ready</li>
+                            <li>Each player gets a private screen</li>
+                            <li>Click to reveal if you're the Imposter</li>
+                            <li>Only you know your role - keep it secret!</li>
+                        </ol>
+                        <div class="mt-4 p-3 bg-blue-100 border border-blue-200 rounded">
+                            <p class="text-xs text-blue-800"><i class="fas fa-info-circle mr-1"></i> One random player will be the Imposter. Others are Regular players.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Role Reveal Section (hidden initially) -->
+            <div id="roleReveal" class="hidden bg-white rounded-xl shadow-md p-6">
+                <div class="text-center mb-6">
+                    <h2 class="text-2xl font-semibold text-gray-800">Your Secret Role</h2>
+                    <p class="text-gray-600">Click the card below to reveal your role</p>
+                </div>
+                
+                <div class="flex justify-center">
+                    <div class="role-card w-64 h-96 cursor-pointer relative" id="roleCard">
+                        <div class="role-card-front bg-gray-800 text-white flex flex-col items-center justify-center">
+                            <div class="text-center">
+                                <i class="fas fa-user-secret text-5xl mb-4"></i>
+                                <h3 class="text-xl font-bold mb-2">Secret Role</h3>
+                                <p class="text-sm opacity-80">Click to reveal</p>
+                            </div>
+                        </div>
+                        <div class="role-card-back hidden text-white flex flex-col items-center justify-center">
+                            <div class="text-center">
+                                <i class="fas fa-user text-5xl mb-4" id="roleIcon"></i>
+                                <h3 class="text-xl font-bold mb-2" id="roleTitle">Role</h3>
+                                <p class="text-sm opacity-80" id="roleDescription">Description</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-8 text-center">
+                    <p class="text-gray-600 mb-4"><i class="fas fa-exclamation-triangle mr-1"></i> Remember: Only you can see your role!</p>
+                    <button id="newGameBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg transition hidden">
+                        Start New Game
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-gray-800 text-white py-4">
+        <div class="container mx-auto px-4 text-center text-sm">
+            <p>Imposter Revealer Game &copy; 2023 | Up to 10 players | One secret Imposter</p>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // DOM Elements
+            const lobbySection = document.getElementById('lobby');
+            const roleRevealSection = document.getElementById('roleReveal');
+            const playerNameInput = document.getElementById('playerName');
+            const joinBtn = document.getElementById('joinBtn');
+            const startGameBtn = document.getElementById('startGameBtn');
+            const playerList = document.getElementById('playerList');
+            const playerCount = document.getElementById('playerCount');
+            const roleCard = document.getElementById('roleCard');
+            const roleTitle = document.getElementById('roleTitle');
+            const roleIcon = document.getElementById('roleIcon');
+            const roleDescription = document.getElementById('roleDescription');
+            const newGameBtn = document.getElementById('newGameBtn');
+            
+            // Game state
+            let players = [];
+            let currentPlayer = null;
+            let isImposter = false;
+            let gameStarted = false;
+            
+            // Join game
+            joinBtn.addEventListener('click', function() {
+                const name = playerNameInput.value.trim();
+                
+                if (name === '') {
+                    alert('Please enter your name');
+                    return;
+                }
+                
+                if (players.length >= 10) {
+                    alert('Game is full (max 10 players)');
+                    return;
+                }
+                
+                if (players.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+                    alert('Name already taken');
+                    return;
+                }
+                
+                currentPlayer = name;
+                players.push({ name, role: null });
+                updatePlayerList();
+                
+                // Disable join button and input for this player
+                playerNameInput.disabled = true;
+                joinBtn.disabled = true;
+                
+                // Show start button if this is the first player
+                if (players.length === 1) {
+                    startGameBtn.classList.remove('hidden');
+                }
+            });
+            
+            // Start game
+            startGameBtn.addEventListener('click', function() {
+                if (players.length < 2) {
+                    alert('Need at least 2 players to start');
+                    return;
+                }
+                
+                gameStarted = true;
+                
+                // Randomly select imposter
+                const imposterIndex = Math.floor(Math.random() * players.length);
+                
+                // Assign roles
+                players.forEach((player, index) => {
+                    player.role = index === imposterIndex ? 'imposter' : 'regular';
+                });
+                
+                // Switch to role reveal view
+                lobbySection.classList.add('hidden');
+                roleRevealSection.classList.remove('hidden');
+                
+                // Set current player's role
+                const playerObj = players.find(p => p.name === currentPlayer);
+                isImposter = playerObj.role === 'imposter';
+                
+                // Show new game button to host (first player)
+                if (currentPlayer === players[0].name) {
+                    newGameBtn.classList.remove('hidden');
+                }
+            });
+            
+            // Reveal role card
+            roleCard.addEventListener('click', function() {
+                if (roleCard.classList.contains('flipped')) return;
+                
+                roleCard.classList.add('flipped');
+                
+                // Set role content based on player's role
+                if (isImposter) {
+                    roleTitle.textContent = 'IMPOSTER';
+                    roleDescription.textContent = 'You are the Imposter! Sabotage and deceive others without getting caught.';
+                    roleIcon.className = 'fas fa-user-secret text-5xl mb-4';
+                    document.querySelector('.role-card-back').classList.add('imposter');
+                } else {
+                    roleTitle.textContent = 'REGULAR';
+                    roleDescription.textContent = 'Work with others to identify and eliminate the Imposter.';
+                    roleIcon.className = 'fas fa-user text-5xl mb-4';
+                    document.querySelector('.role-card-back').classList.add('regular');
+                }
+                
+                // Show the back face
+                document.querySelector('.role-card-back').classList.remove('hidden');
+            });
+            
+            // New game
+            newGameBtn.addEventListener('click', function() {
+                // Reset game state
+                players = [];
+                currentPlayer = null;
+                isImposter = false;
+                gameStarted = false;
+                
+                // Reset UI
+                lobbySection.classList.remove('hidden');
+                roleRevealSection.classList.add('hidden');
+                playerNameInput.disabled = false;
+                playerNameInput.value = '';
+                joinBtn.disabled = false;
+                startGameBtn.classList.add('hidden');
+                newGameBtn.classList.add('hidden');
+                playerList.innerHTML = '';
+                playerCount.textContent = '0';
+                
+                // Reset role card
+                roleCard.classList.remove('flipped');
+                document.querySelector('.role-card-back').classList.add('hidden');
+                document.querySelector('.role-card-back').classList.remove('imposter', 'regular');
+            });
+            
+            // Update player list display
+            function updatePlayerList() {
+                playerList.innerHTML = '';
+                players.forEach(player => {
+                    const li = document.createElement('li');
+                    li.className = 'py-2 px-1 flex items-center';
+                    
+                    const icon = document.createElement('i');
+                    icon.className = 'fas fa-user mr-2 text-gray-500';
+                    
+                    const nameSpan = document.createElement('span');
+                    nameSpan.textContent = player.name;
+                    
+                    if (player.name === currentPlayer) {
+                        nameSpan.className = 'font-medium text-blue-600';
+                        icon.className = 'fas fa-user mr-2 text-blue-500';
+                    }
+                    
+                    li.appendChild(icon);
+                    li.appendChild(nameSpan);
+                    playerList.appendChild(li);
+                });
+                
+                playerCount.textContent = players.length;
+                
+                // Disable start button if max players reached
+                if (players.length === 10) {
+                    startGameBtn.disabled = true;
+                    startGameBtn.classList.add('opacity-50');
+                }
+            }
+            
+            // Allow Enter key to submit name
+            playerNameInput.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    joinBtn.click();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
